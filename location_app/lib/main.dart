@@ -6,18 +6,13 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'firebase_options.dart';
-
+import 'admin_dashboard.dart';
+////////////////////////////////////////////////////////////
+/// MAIN
+////////////////////////////////////////////////////////////
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-
-  try {
-    await Firebase.initializeApp(
-      options: DefaultFirebaseOptions.currentPlatform,
-    );
-  } catch (e) {
-    // ถ้ามีอยู่แล้วก็ไม่ต้องทำอะไร
-  }
 
   runApp(const MyApp());
 }
@@ -31,14 +26,34 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      themeMode: ThemeMode.system,
-      theme: ThemeData(
-        useMaterial3: true,
-        colorSchemeSeed: Colors.indigo,
-      ),
-      home: const AuthCheck(),
+    return FutureBuilder(
+      future: Firebase.apps.isEmpty
+          ? Firebase.initializeApp(
+              options: DefaultFirebaseOptions.currentPlatform,
+            )
+          : Future.value(),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const MaterialApp(
+            debugShowCheckedModeBanner: false,
+            home: Scaffold(
+              body: Center(
+                child: CircularProgressIndicator(),
+              ),
+            ),
+          );
+        }
+
+        return MaterialApp(
+          debugShowCheckedModeBanner: false,
+          title: "Security Guard System",
+          theme: ThemeData(
+            useMaterial3: true,
+            colorSchemeSeed: Colors.red,
+          ),
+          home: const AuthCheck(),
+        );
+      },
     );
   }
 }
@@ -55,10 +70,11 @@ class AuthCheck extends StatelessWidget {
     return StreamBuilder<User?>(
       stream: FirebaseAuth.instance.authStateChanges(),
       builder: (context, snapshot) {
-
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
+            body: Center(
+              child: CircularProgressIndicator(),
+            ),
           );
         }
 
@@ -81,9 +97,11 @@ class RoleCheck extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-
     final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return const LoginPage();
+
+    if (user == null) {
+      return const LoginPage();
+    }
 
     return FutureBuilder<DocumentSnapshot>(
       future: FirebaseFirestore.instance
@@ -91,21 +109,23 @@ class RoleCheck extends StatelessWidget {
           .doc(user.uid)
           .get(),
       builder: (context, snapshot) {
-
         if (!snapshot.hasData) {
           return const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
+            body: Center(
+              child: CircularProgressIndicator(),
+            ),
           );
         }
 
         final data = snapshot.data!.data() as Map<String, dynamic>?;
+
         final role = data?['role'] ?? 'guard';
 
         if (role == "admin") {
-          return const AdminPage();
-        } else {
-          return const GuardPage();
+          return const AdminDashboard();
         }
+
+        return const GuardPage();
       },
     );
   }
@@ -123,73 +143,169 @@ class LoginPage extends StatefulWidget {
 }
 
 class _LoginPageState extends State<LoginPage> {
-
   final email = TextEditingController();
   final password = TextEditingController();
 
+  bool loading = false;
+
   Future<void> login() async {
     try {
+      setState(() => loading = true);
+
       await FirebaseAuth.instance.signInWithEmailAndPassword(
         email: email.text.trim(),
         password: password.text.trim(),
       );
-    } catch (_) {
+    } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Login ไม่สำเร็จ")),
+        const SnackBar(
+          content: Text("Login ไม่สำเร็จ"),
+        ),
       );
     }
+
+    setState(() => loading = false);
   }
 
   @override
   Widget build(BuildContext context) {
-
     return Scaffold(
-      appBar: AppBar(title: const Text("Login")),
-      body: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          children: [
+      body: Stack(
+        children: [
+          ////////////////////////////////////////////////////////////
+          /// BACKGROUND
+          ////////////////////////////////////////////////////////////
 
-            TextField(
-              controller: email,
-              decoration: const InputDecoration(labelText: "Email"),
+          Container(
+            decoration: const BoxDecoration(
+              image: DecorationImage(
+                image: NetworkImage(
+                  "https://images.unsplash.com/photo-1519501025264-65ba15a82390",
+                ),
+                fit: BoxFit.cover,
+              ),
             ),
+          ),
 
-            const SizedBox(height: 10),
+          Container(
+            color: Colors.black.withOpacity(0.6),
+          ),
 
-            TextField(
-              controller: password,
-              decoration: const InputDecoration(labelText: "Password"),
-              obscureText: true,
-            ),
+          ////////////////////////////////////////////////////////////
+          /// CONTENT
+          ////////////////////////////////////////////////////////////
 
-            const SizedBox(height: 20),
-
-            FilledButton(
-              onPressed: login,
-              child: const Text("Login"),
-            ),
-
-            TextButton(
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const RegisterPage(),
+          SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                child: Container(
+                  margin: const EdgeInsets.all(24),
+                  padding: const EdgeInsets.all(24),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(30),
                   ),
-                );
-              },
-              child: const Text("Register"),
-            )
-          ],
-        ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.security,
+                        size: 80,
+                        color: Colors.red,
+                      ),
+
+                      const SizedBox(height: 20),
+
+                      const Text(
+                        "Security Guard System",
+                        style: TextStyle(
+                          fontSize: 28,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+
+                      const SizedBox(height: 30),
+
+                      TextField(
+                        controller: email,
+                        decoration: InputDecoration(
+                          hintText: "Email",
+                          filled: true,
+                          fillColor: Colors.grey.shade100,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(20),
+                            borderSide: BorderSide.none,
+                          ),
+                        ),
+                      ),
+
+                      const SizedBox(height: 20),
+
+                      TextField(
+                        controller: password,
+                        obscureText: true,
+                        decoration: InputDecoration(
+                          hintText: "Password",
+                          filled: true,
+                          fillColor: Colors.grey.shade100,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(20),
+                            borderSide: BorderSide.none,
+                          ),
+                        ),
+                      ),
+
+                      const SizedBox(height: 30),
+
+                      SizedBox(
+                        width: double.infinity,
+                        height: 55,
+                        child: FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: Colors.red,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(18),
+                            ),
+                          ),
+                          onPressed: loading ? null : login,
+                          child: loading
+                              ? const CircularProgressIndicator(
+                                  color: Colors.white,
+                                )
+                              : const Text(
+                                  "LOGIN",
+                                  style: TextStyle(fontSize: 18),
+                                ),
+                        ),
+                      ),
+
+                      const SizedBox(height: 10),
+
+                      TextButton(
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const RegisterPage(),
+                            ),
+                          );
+                        },
+                        child: const Text("Create Account"),
+                      )
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
 }
 
 ////////////////////////////////////////////////////////////
-/// REGISTER
+/// REGISTER PAGE
 ////////////////////////////////////////////////////////////
 
 class RegisterPage extends StatefulWidget {
@@ -200,42 +316,84 @@ class RegisterPage extends StatefulWidget {
 }
 
 class _RegisterPageState extends State<RegisterPage> {
-
+  final name = TextEditingController();
   final email = TextEditingController();
   final password = TextEditingController();
 
   Future<void> register() async {
+    try {
+      final credential =
+          await FirebaseAuth.instance.createUserWithEmailAndPassword(
+        email: email.text.trim(),
+        password: password.text.trim(),
+      );
 
-    final credential =
-        await FirebaseAuth.instance.createUserWithEmailAndPassword(
-      email: email.text.trim(),
-      password: password.text.trim(),
-    );
+      await FirebaseFirestore.instance
+          .collection("users")
+          .doc(credential.user!.uid)
+          .set({
+        "name": name.text.trim(),
+        "email": email.text.trim(),
+        "role": "guard",
+        "status": "offline",
+      });
 
-    await FirebaseFirestore.instance
-        .collection('users')
-        .doc(credential.user!.uid)
-        .set({
-      'email': email.text.trim(),
-      'role': 'guard',
-    });
-
-    Navigator.pop(context);
+      Navigator.pop(context);
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("สมัครสมาชิกไม่สำเร็จ"),
+        ),
+      );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-
     return Scaffold(
-      appBar: AppBar(title: const Text("Register")),
+      appBar: AppBar(
+        title: const Text("Register"),
+      ),
       body: Padding(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.all(24),
         child: Column(
           children: [
-            TextField(controller: email),
-            TextField(controller: password, obscureText: true),
-            const SizedBox(height: 20),
-            FilledButton(onPressed: register, child: const Text("Register"))
+            TextField(
+              controller: name,
+              decoration: const InputDecoration(
+                labelText: "ชื่อ",
+              ),
+            ),
+
+            const SizedBox(height: 15),
+
+            TextField(
+              controller: email,
+              decoration: const InputDecoration(
+                labelText: "Email",
+              ),
+            ),
+
+            const SizedBox(height: 15),
+
+            TextField(
+              controller: password,
+              obscureText: true,
+              decoration: const InputDecoration(
+                labelText: "Password",
+              ),
+            ),
+
+            const SizedBox(height: 30),
+
+            SizedBox(
+              width: double.infinity,
+              height: 50,
+              child: FilledButton(
+                onPressed: register,
+                child: const Text("REGISTER"),
+              ),
+            )
           ],
         ),
       ),
@@ -252,95 +410,37 @@ class AdminPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-
     return Scaffold(
+      backgroundColor: Colors.black,
+
       appBar: AppBar(
-        title: const Text("Admin Dashboard"),
+        backgroundColor: Colors.red,
+        foregroundColor: Colors.white,
+        title: const Text("ADMIN DASHBOARD"),
         actions: [
           IconButton(
-            icon: const Icon(Icons.map),
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => const AdminMapPage(),
-                ),
-              );
-            },
-          ),
-          IconButton(
-            icon: const Icon(Icons.logout),
             onPressed: () async {
               await FirebaseAuth.instance.signOut();
             },
-          ),
+            icon: const Icon(Icons.logout),
+          )
         ],
       ),
 
       body: StreamBuilder<QuerySnapshot>(
         stream: FirebaseFirestore.instance
-            .collection('locations')
-            .where('isActive', isEqualTo: true)
+            .collection("locations")
+            .where("isActive", isEqualTo: true)
             .snapshots(),
         builder: (context, snapshot) {
-
           if (!snapshot.hasData) {
-            return const Center(child: CircularProgressIndicator());
+            return const Center(
+              child: CircularProgressIndicator(),
+            );
           }
 
           final docs = snapshot.data!.docs;
 
-          if (docs.isEmpty) {
-            return const Center(child: Text("ไม่มี รปภ ออนไลน์"));
-          }
-
-          return ListView.builder(
-            padding: const EdgeInsets.all(16),
-            itemCount: docs.length,
-            itemBuilder: (context, index) {
-
-              final data = docs[index].data() as Map<String, dynamic>;
-
-              return Card(
-                child: ListTile(
-                  leading: const Icon(Icons.security),
-                  title: Text(data['email'] ?? ""),
-                  subtitle: Text(
-                      "Lat: ${data['lat']}  Lng: ${data['lng']}"),
-                ),
-              );
-            },
-          );
-        },
-      ),
-    );
-  }
-}
-
-////////////////////////////////////////////////////////////
-/// ADMIN MAP PAGE
-////////////////////////////////////////////////////////////
-
-class AdminMapPage extends StatelessWidget {
-  const AdminMapPage({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-
-    return Scaffold(
-      appBar: AppBar(title: const Text("Live Map")),
-      body: StreamBuilder<QuerySnapshot>(
-        stream: FirebaseFirestore.instance
-            .collection('locations')
-            .where('isActive', isEqualTo: true)
-            .snapshots(),
-        builder: (context, snapshot) {
-
-          if (!snapshot.hasData) {
-            return const Center(child: CircularProgressIndicator());
-          }
-
-          final docs = snapshot.data!.docs;
           Set<Marker> markers = {};
 
           for (var doc in docs) {
@@ -349,18 +449,57 @@ class AdminMapPage extends StatelessWidget {
             markers.add(
               Marker(
                 markerId: MarkerId(doc.id),
-                position: LatLng(data['lat'], data['lng']),
-                infoWindow: InfoWindow(title: data['email']),
+                position: LatLng(
+                  data['lat'],
+                  data['lng'],
+                ),
+                infoWindow: InfoWindow(
+                  title: data['name'] ?? "",
+                  snippet: data['email'] ?? "",
+                ),
               ),
             );
           }
 
-          return GoogleMap(
-            initialCameraPosition: const CameraPosition(
-              target: LatLng(13.736717, 100.523186),
-              zoom: 6,
-            ),
-            markers: markers,
+          return Stack(
+            children: [
+              ////////////////////////////////////////////////////////////
+              /// MAP
+              ////////////////////////////////////////////////////////////
+
+              GoogleMap(
+                initialCameraPosition: const CameraPosition(
+                  target: LatLng(13.736717, 100.523186),
+                  zoom: 6,
+                ),
+                markers: markers,
+              ),
+
+              ////////////////////////////////////////////////////////////
+              /// ONLINE GUARDS
+              ////////////////////////////////////////////////////////////
+
+              Positioned(
+                top: 20,
+                left: 20,
+                right: 20,
+                child: Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withOpacity(0.7),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    "ONLINE GUARDS : ${docs.length}",
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              )
+            ],
           );
         },
       ),
@@ -380,87 +519,466 @@ class GuardPage extends StatefulWidget {
 }
 
 class _GuardPageState extends State<GuardPage> {
+  StreamSubscription<Position>? stream;
 
-  StreamSubscription<Position>? _stream;
   bool isWorking = false;
-  Position? position;
+
+  Position? currentPosition;
+
   User? user;
+
+  String name = "";
+  
+  final TextEditingController sosController = TextEditingController();
 
   @override
   void initState() {
     super.initState();
+
     user = FirebaseAuth.instance.currentUser;
-    _checkPermission();
+
+    loadProfile();
+
+    requestPermission();
   }
 
-  Future<void> _checkPermission() async {
+  ////////////////////////////////////////////////////////////
+  /// LOAD PROFILE
+  ////////////////////////////////////////////////////////////
+
+  Future<void> loadProfile() async {
+    final doc = await FirebaseFirestore.instance
+        .collection("users")
+        .doc(user!.uid)
+        .get();
+
+    final data = doc.data();
+
+    if (data != null) {
+      setState(() {
+        name = data['name'] ?? "";
+      });
+    }
+  }
+
+  ////////////////////////////////////////////////////////////
+  /// PERMISSION
+  ////////////////////////////////////////////////////////////
+
+  Future<void> requestPermission() async {
     await Geolocator.requestPermission();
   }
 
-  void start() {
+  ////////////////////////////////////////////////////////////
+  /// START WORK
+  ////////////////////////////////////////////////////////////
 
-    setState(() => isWorking = true);
+  void startWork() async {
+    setState(() {
+      isWorking = true;
+    });
 
-    _stream = Geolocator.getPositionStream(
+    await FirebaseFirestore.instance
+        .collection("users")
+        .doc(user!.uid)
+        .update({
+      "status": "working",
+    });
+
+    stream = Geolocator.getPositionStream(
       locationSettings: const LocationSettings(
         accuracy: LocationAccuracy.high,
         distanceFilter: 5,
       ),
-    ).listen((p) async {
-
-      setState(() => position = p);
-
-      await FirebaseFirestore.instance
-          .collection('locations')
-          .doc(user!.uid)
-          .set({
-        "lat": p.latitude,
-        "lng": p.longitude,
-        "email": user!.email,
-        "isActive": true,
-        "timestamp": FieldValue.serverTimestamp(),
+    ).listen((position) async {
+      setState(() {
+        currentPosition = position;
       });
+
+await FirebaseFirestore.instance
+    .collection("locations")
+    .doc(user!.uid)
+    .set({
+
+  "name": name,
+  "email": user!.email,
+
+  "lat": position.latitude,
+  "lng": position.longitude,
+
+  //////////////////////////////////////////////////////
+  /// ONLINE STATUS
+  //////////////////////////////////////////////////////
+
+  "isActive": true,
+
+  //////////////////////////////////////////////////////
+  /// LAST UPDATE
+  //////////////////////////////////////////////////////
+
+  "lastUpdate": FieldValue.serverTimestamp(),
+
+}, SetOptions(merge: true));
     });
   }
 
-  void stop() async {
+  ////////////////////////////////////////////////////////////
+  /// STOP WORK
+  ////////////////////////////////////////////////////////////
 
-    await _stream?.cancel();
+  void stopWork() async {
+    await stream?.cancel();
 
     await FirebaseFirestore.instance
-        .collection('locations')
+        .collection("locations")
         .doc(user!.uid)
-        .update({"isActive": false});
+        .update({
+      "isActive": false,
+    });
 
-    setState(() => isWorking = false);
+    await FirebaseFirestore.instance
+        .collection("users")
+        .doc(user!.uid)
+        .update({
+      "status": "offline",
+    });
+
+    setState(() {
+      isWorking = false;
+    });
   }
 
-  @override
-  void dispose() {
-    _stream?.cancel();
-    super.dispose();
+ ////////////////////////////////////////////////////////////
+/// SOS
+////////////////////////////////////////////////////////////
+
+Future<void> sendSOS() async {
+
+  try {
+
+    ////////////////////////////////////////////////////////////
+    /// CHECK LOCATION
+    ////////////////////////////////////////////////////////////
+
+    if (currentPosition == null) {
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          backgroundColor: Colors.orange,
+          content: Text("ไม่พบตำแหน่ง GPS"),
+        ),
+      );
+
+      return;
+    }
+
+    ////////////////////////////////////////////////////////////
+    /// SEND SOS
+    ////////////////////////////////////////////////////////////
+
+    await FirebaseFirestore.instance
+        .collection("sos")
+        .add({
+
+      "uid": user!.uid,
+
+      "name": name,
+
+      "email": user!.email ?? "",
+
+      "lat": currentPosition!.latitude,
+
+      "lng": currentPosition!.longitude,
+
+      "status": "pending",
+
+      "message": "เจ้าหน้าที่ต้องการความช่วยเหลือด่วน",
+
+      "imageUrl": "",
+
+      "timestamp": FieldValue.serverTimestamp(),
+    });
+
+    ////////////////////////////////////////////////////////////
+    /// SUCCESS
+    ////////////////////////////////////////////////////////////
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        backgroundColor: Colors.red,
+        content: Text("ส่ง SOS ไปยังแอดมินแล้ว"),
+      ),
+    );
+
+  } catch (e) {
+
+    ////////////////////////////////////////////////////////////
+    /// ERROR
+    ////////////////////////////////////////////////////////////
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: Colors.orange,
+        content: Text("เกิดข้อผิดพลาด : $e"),
+      ),
+    );
   }
+}
+  ////////////////////////////////////////////////////////////
+  /// DISPOSE
+  ////////////////////////////////////////////////////////////
+
+@override
+void dispose() {
+  stream?.cancel();
+  sosController.dispose();
+  super.dispose();
+}
+
+  ////////////////////////////////////////////////////////////
+  /// UI
+  ////////////////////////////////////////////////////////////
 
   @override
   Widget build(BuildContext context) {
-
     return Scaffold(
+      backgroundColor: Colors.grey.shade100,
+
       appBar: AppBar(
-        title: const Text("Guard Panel"),
+        backgroundColor: Colors.red,
+        foregroundColor: Colors.white,
+        title: const Text("GUARD PANEL"),
         actions: [
           IconButton(
-            icon: const Icon(Icons.logout),
             onPressed: () async {
               await FirebaseAuth.instance.signOut();
             },
-          ),
+            icon: const Icon(Icons.logout),
+          )
         ],
       ),
-      body: Center(
-        child: FilledButton.icon(
-          onPressed: isWorking ? stop : start,
-          icon: Icon(isWorking ? Icons.stop : Icons.play_arrow),
-          label: Text(isWorking ? "เลิกงาน" : "เริ่มงาน"),
+
+      body: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          children: [
+            ////////////////////////////////////////////////////////////
+            /// PROFILE CARD
+            ////////////////////////////////////////////////////////////
+
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [
+                    Colors.red,
+                    Colors.black,
+                  ],
+                ),
+                borderRadius: BorderRadius.circular(25),
+              ),
+              child: Column(
+                children: [
+                  const CircleAvatar(
+                    radius: 45,
+                    backgroundColor: Colors.white,
+                    child: Icon(
+                      Icons.security,
+                      size: 50,
+                      color: Colors.red,
+                    ),
+                  ),
+
+                  const SizedBox(height: 15),
+
+                  Text(
+                    name,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 24,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+
+                  const SizedBox(height: 8),
+
+                  Text(
+                    user?.email ?? "",
+                    style: const TextStyle(
+                      color: Colors.white70,
+                    ),
+                  ),
+
+                  const SizedBox(height: 20),
+
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isWorking
+                          ? Colors.green
+                          : Colors.grey,
+                      borderRadius: BorderRadius.circular(30),
+                    ),
+                    child: Text(
+                      isWorking
+                          ? "กำลังปฏิบัติงาน"
+                          : "ออฟไลน์",
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  )
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 30),
+
+            ////////////////////////////////////////////////////////////
+            /// START STOP
+            ////////////////////////////////////////////////////////////
+
+            SizedBox(
+              width: double.infinity,
+              height: 65,
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor:
+                      isWorking ? Colors.grey : Colors.green,
+                ),
+                onPressed:
+                    isWorking ? stopWork : startWork,
+                icon: Icon(
+                  isWorking
+                      ? Icons.stop
+                      : Icons.play_arrow,
+                ),
+                label: Text(
+                  isWorking
+                      ? "เลิกงาน"
+                      : "เริ่มงาน",
+                  style: const TextStyle(
+                    fontSize: 22,
+                  ),
+                ),
+              ),
+            ),
+
+            const SizedBox(height: 20),
+            
+
+            TextField(
+  controller: sosController,
+  maxLines: 3,
+  decoration: InputDecoration(
+    hintText: "อธิบายเหตุการณ์ที่เกิดขึ้น...",
+    filled: true,
+    fillColor: Colors.white,
+    border: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(15),
+    ),
+  ),
+),
+
+            ////////////////////////////////////////////////////////////
+            /// SOS BUTTON
+            ////////////////////////////////////////////////////////////
+
+            SizedBox(
+  width: double.infinity,
+  height: 65,
+  child: FilledButton.icon(
+    style: FilledButton.styleFrom(
+      backgroundColor: Colors.red,
+    ),
+    onPressed: () async {
+
+      final confirm = await showDialog(
+        context: context,
+        builder: (context) {
+          return AlertDialog(
+            title: const Text("ส่ง SOS ?"),
+            content: const Text(
+              "ต้องการแจ้งเหตุฉุกเฉินไปยังแอดมินหรือไม่",
+            ),
+            actions: [
+              TextButton(
+                onPressed: () {
+                  Navigator.pop(context, false);
+                },
+                child: const Text("ยกเลิก"),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: Colors.red,
+                ),
+                onPressed: () {
+                  Navigator.pop(context, true);
+                },
+                child: const Text("ส่ง SOS"),
+              ),
+            ],
+          );
+        },
+      );
+
+      if (confirm == true) {
+final userData = await FirebaseFirestore.instance
+    .collection("users")
+    .doc(user!.uid)
+    .get();
+
+final data = userData.data();
+
+await FirebaseFirestore.instance.collection("sos").add({
+  "uid": user!.uid,
+  "name": data?['name'] ?? user!.email,
+  "email": user!.email ?? "",
+  "lat": currentPosition?.latitude,
+  "lng": currentPosition?.longitude,
+  "message": sosController.text.trim(),
+  "status": "pending",
+  "timestamp": FieldValue.serverTimestamp(),
+});
+
+        sosController.clear();
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            backgroundColor: Colors.red,
+            content: Text("ส่ง SOS แล้ว"),
+          ),
+        );
+      }
+    },
+    icon: const Icon(Icons.warning),
+    label: const Text(
+      "SOS EMERGENCY",
+      style: TextStyle(fontSize: 22),
+    ),
+  ),
+),
+
+            ////////////////////////////////////////////////////////////
+            /// LOCATION
+            ////////////////////////////////////////////////////////////
+
+            if (currentPosition != null)
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.location_on),
+                  title: const Text("Current Location"),
+                  subtitle: Text(
+                    "${currentPosition!.latitude}, ${currentPosition!.longitude}",
+                  ),
+                ),
+              )
+          ],
         ),
       ),
     );
